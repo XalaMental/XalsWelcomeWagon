@@ -1,4 +1,4 @@
-## Interface: 120100, 120105, 120007
+## Interface: 120100, 120105, 120107, 120007
 ## Title: Xal's Welcome Wagon
 ## Version: @project-version@
 ## Notes: Automatically welcomes new guild members and greets guildmates when they come back online.
