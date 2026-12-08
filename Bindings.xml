@@ -1,3 +1,5 @@
 <Bindings>
     <Binding name="XALSWELCOMEWAGON_SEND" category="BINDING_HEADER_XALSWELCOMEWAGON"> XalsWelcomeWagon_SendNext() </Binding>
+    <Binding name="XALSWELCOMEWAGON_SEND_BACK" category="BINDING_HEADER_XALSWELCOMEWAGON"> XalsWelcomeWagon_SendNextBack() </Binding>
+    <Binding name="XALSWELCOMEWAGON_SEND_GRATS" category="BINDING_HEADER_XALSWELCOMEWAGON"> XalsWelcomeWagon_SendNextGrats() </Binding>
 </Bindings>
