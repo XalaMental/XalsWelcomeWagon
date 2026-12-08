@@ -309,7 +309,12 @@ function Greeter:Init()
 
     local f = CreateFrame("Frame")
     f:RegisterEvent("CHAT_MSG_SYSTEM")
-    f:RegisterEvent("CHAT_MSG_GUILD_ACHIEVEMENT")
+    -- Registering an event a game version doesn't have is an error, and this
+    -- one isn't confirmed on WoW: Forever.
+    if not (C_EventUtils and C_EventUtils.IsEventValid)
+        or C_EventUtils.IsEventValid("CHAT_MSG_GUILD_ACHIEVEMENT") then
+        f:RegisterEvent("CHAT_MSG_GUILD_ACHIEVEMENT")
+    end
     f:RegisterEvent("GUILD_ROSTER_UPDATE")
     f:RegisterEvent("PLAYER_GUILD_UPDATE")
     f:RegisterEvent("ADDON_ACTION_BLOCKED") -- diagnostic, see Send()
