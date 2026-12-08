@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: Xal's Welcome Wagon
+## Version: @project-version@
+## Notes: Automatically welcomes new guild members and greets guildmates when they come back online.
+## Author: XalaMental
+## X-License: All Rights Reserved
+## X-Curse-Project-ID: 1760541
+## SavedVariables: XalsWelcomeWagonDB
+## IconTexture: Interface\AddOns\XalsWelcomeWagon\Icon.png
+
+libs\LibStub\LibStub.lua
+libs\CallbackHandler\CallbackHandler-1.0.lua
+libs\LibDataBroker\LibDataBroker-1.1.lua
+libs\LibDBIcon\LibDBIcon-1.0.lua
+
+Bootstrap.lua
+BrandStyle.lua
+WhatsNew.lua
+Prompt.lua
+Greeter.lua
+InviteMenu.lua
+MessageEditor.lua
+SettingsPanel.lua
+MinimapButton.lua
+Engine.lua
+ChatCommands.lua
