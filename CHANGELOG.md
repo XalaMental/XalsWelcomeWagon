@@ -1,5 +1,26 @@
 # Xal's Welcome Wagon - Changelog
 
+## 1.1.0 - December 8, 2026
+
+---
+
+I've been spending time over in WoW: Forever, and a guild there deserves a proper welcome just as much as one on Retail. So this update brings Forever support. I also decided the three alerts shouldn't be stuck in one line together, so joins, logins and achievements each have their own queue and their own key now, and the achievement message is just a simple "Grats" and their name. Visual updates are in the works too, so keep an eye out. Thank you for being part of the Xal family.
+
+### 🆕 New
+- WoW: Forever support, right alongside Retail.
+- Joins, logins and achievements each have their own waiting line, so a trophy never waits behind a welcome.
+- A key for each icon under Options > Key Bindings: new-member welcomes, welcome-backs and congratulations. If you already bound the old key, it now sends new-member welcomes.
+
+### 🔁 Changed
+- The achievement congratulation is just "Grats" and their name. You can still add your own lines.
+- Hovering the trophy icon no longer names the achievement.
+
+### 🔧 Fixed
+- The What's New window now grows to fit its text and has a Got it button. Escape closes it too, but it comes back at login until you click Got it.
+
+### ⚙️ Under the hood
+- Updated for patch 12.1.7.
+
 ## 1.0.0 - October 23, 2026
 
 ---
