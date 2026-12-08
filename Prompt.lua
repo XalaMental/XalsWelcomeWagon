@@ -6,7 +6,7 @@
 -- game's own report when that happens). A post that comes from a real click
 -- or keypress goes through, so the greeter queues each welcome here, and the
 -- player sends it with a left-click on this icon (right-click skips it) or
--- with the key bound to "Send next welcome" (Options -> Key Bindings). Same
+-- with the keys bound under Options -> Key Bindings (one per icon). Same
 -- idea as GRIP's "Send Next Post".
 --
 -- Same look and behaviour as the family's zone alert icons (Emporium's
@@ -28,48 +28,54 @@ local Engine = addonTable.Engine
 -- Names the Key Bindings screen shows (see Bindings.xml - not listed in the
 -- .toc, the client loads it by name).
 BINDING_HEADER_XALSWELCOMEWAGON = "Xal's Welcome Wagon"
-BINDING_NAME_XALSWELCOMEWAGON_SEND = "Send next welcome"
+BINDING_NAME_XALSWELCOMEWAGON_SEND = "Send next new-member welcome"
+BINDING_NAME_XALSWELCOMEWAGON_SEND_BACK = "Send next welcome-back"
+BINDING_NAME_XALSWELCOMEWAGON_SEND_GRATS = "Send next congratulation"
 
 local ICON_SIZE = 40
-local ICON_PATH = "Interface\\AddOns\\XalsWelcomeWagon\\Textures\\MinimapIcon_v1.png"
--- A congratulation gets its own look so it's obvious at a glance it isn't a
--- welcome: a gold glow instead of red, and its own trophy art.
--- A login greeting gets the welcome mat.
-local BACK_ICON_PATH = "Interface\\AddOns\\XalsWelcomeWagon\\Textures\\MatIcon_v1.png"
-local GRATS_ICON_PATH = "Interface\\AddOns\\XalsWelcomeWagon\\Textures\\GratsIcon_v1.png"
-local GRATS_GLOW = { 1.0, 0.82, 0.25 }
 local EXPIRE_SECONDS = 300
+local TEX_DIR = "Interface\\AddOns\\XalsWelcomeWagon\\Textures\\"
 
-local queue = {}   -- { key, kind, name, text, queuedAt }
-local icon
+-- Joins, logins and achievements each have their own icon and their own
+-- queue, so a waiting achievement never sits behind a welcome. A congratulation
+-- gets a gold glow instead of red so it's obvious at a glance it isn't a
+-- welcome.
+local KINDS = { "join", "back", "grats" }
+local SPEC = {
+    join  = { frame = "XalsWelcomeWagonAlertIcon",      art = TEX_DIR .. "MinimapIcon_v1.png",
+              glow = nil, scaleKey = "iconScaleNew",   soundOn = "soundNew",   soundPick = "soundChoiceNew",
+              pos = { x = -330, y = 220 } },
+    back  = { frame = "XalsWelcomeWagonAlertIconBack",  art = TEX_DIR .. "MatIcon_v1.png",
+              glow = nil, scaleKey = "iconScaleBack",  soundOn = "soundBack",  soundPick = "soundChoiceBack",
+              pos = { x = -330, y = 160 } },
+    grats = { frame = "XalsWelcomeWagonAlertIconGrats", art = TEX_DIR .. "GratsIcon_v1.png",
+              glow = { 1.0, 0.82, 0.25 }, scaleKey = "iconScaleGrats", soundOn = "soundGrats", soundPick = "soundChoiceGrats",
+              pos = { x = -330, y = 100 } },
+}
 
--- Each kind of alert (join, login, achievement) has its own size.
-local SCALE_KEY = { join = "iconScaleNew", back = "iconScaleBack", grats = "iconScaleGrats" }
+local queues = {}  -- queues[kind] = { { key, kind, name, text, queuedAt }, ... }
+local icons = {}   -- icons[kind] = the alert icon frame, built on first use
+for _, kind in ipairs(KINDS) do queues[kind] = {} end
 
 local function IconSize(kind)
-    local pct = tonumber(Engine:GetDB()[SCALE_KEY[kind or "join"]]) or 100
+    local pct = tonumber(Engine:GetDB()[SPEC[kind].scaleKey]) or 100
     return ICON_SIZE * pct / 100
 end
 
 -- Each kind of alert also remembers its own spot on screen.
-local DEFAULT_POS = {
-    join  = { x = -330, y = 220 },
-    back  = { x = -330, y = 160 },
-    grats = { x = -330, y = 100 },
-}
-
 local function PosFor(kind)
     local saved = Engine:GetDB().iconPos
     local pos = saved and saved[kind]
     if pos and pos.x and pos.y then return pos end
-    return DEFAULT_POS[kind or "join"]
+    return SPEC[kind].pos
 end
 
 local function ApplyPosition(kind)
-    if not icon then return end
+    local f = icons[kind]
+    if not f then return end
     local pos = PosFor(kind)
-    icon:ClearAllPoints()
-    icon:SetPoint("CENTER", UIParent, "CENTER", pos.x, pos.y)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "CENTER", pos.x, pos.y)
 end
 
 -- Puts one kind's icon dead center of the screen.
@@ -77,17 +83,20 @@ function Prompt:ResetPosition(kind)
     local db = Engine:GetDB()
     db.iconPos = db.iconPos or {}
     db.iconPos[kind] = { x = 0, y = 0 }
-    if icon and queue[1] and queue[1].kind == kind then ApplyPosition(kind) end
+    ApplyPosition(kind)
 end
 
--- Resizes the alert icon to the saved size for whatever is next in line.
--- Sizes the frame and glow rather than scaling the frame, so the saved drag
--- position stays where it was.
+-- Resizes the alert icons to their saved sizes. Sizes the frame and glow
+-- rather than scaling the frame, so the saved drag position stays where it was.
 function Prompt:ApplyScale()
-    if not icon or not queue[1] then return end
-    local size = IconSize(queue[1].kind)
-    icon:SetSize(size, size)
-    icon.glow:SetSize(size * 1.875, size * 1.875)
+    for _, kind in ipairs(KINDS) do
+        local f = icons[kind]
+        if f then
+            local size = IconSize(kind)
+            f:SetSize(size, size)
+            f.glow:SetSize(size * 1.875, size * 1.875)
+        end
+    end
 end
 
 -- Sounds the player can pick for the "welcome waiting" cue (Sound page in the
@@ -111,9 +120,6 @@ local function SoundEntry(key)
     return Prompt.SOUNDS[1]
 end
 
--- Each kind of alert has its own sound setting.
-local SOUND_CHOICE_KEY = { join = "soundChoiceNew", back = "soundChoiceBack", grats = "soundChoiceGrats" }
-
 -- Plays the sound `key` (to preview one). Same call shape as Quest Compass's
 -- and Roster Roundup's alerts, in a pcall so a sound problem can never get in
 -- the way of the welcome itself.
@@ -123,7 +129,8 @@ function Prompt:PlayChoice(key)
 end
 
 -- Drops welcomes nobody answered. Returns true if anything was dropped.
-local function Prune()
+local function Prune(kind)
+    local queue = queues[kind]
     local now, dropped = GetTime(), false
     for i = #queue, 1, -1 do
         if now - queue[i].queuedAt > EXPIRE_SECONDS then
@@ -135,6 +142,7 @@ local function Prune()
 end
 
 local function ShowTooltip(self)
+    local queue = queues[self.kind]
     local item = queue[1]
     if not item then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -143,7 +151,7 @@ local function ShowTooltip(self)
     if item.kind == "join" then
         who = item.name .. " joined the guild"
     elseif item.kind == "grats" then
-        who = item.name .. " earned " .. (item.achievement or "an achievement")
+        who = item.name .. " earned an achievement"
     else
         who = item.name .. " is online"
     end
@@ -158,12 +166,14 @@ local function ShowTooltip(self)
     GameTooltip:Show()
 end
 
-local function Refresh() end -- defined below, after the icon exists
+local Refresh -- defined below, after the icons exist
 
-local function BuildIcon()
-    if icon then return icon end
+local function BuildIcon(kind)
+    if icons[kind] then return icons[kind] end
+    local spec = SPEC[kind]
 
-    local f = CreateFrame("Button", "XalsWelcomeWagonAlertIcon", UIParent)
+    local f = CreateFrame("Button", spec.frame, UIParent)
+    f.kind = kind
     f:SetSize(ICON_SIZE, ICON_SIZE)
     f:SetFrameStrata("MEDIUM")
     f:SetMovable(true)
@@ -171,10 +181,8 @@ local function BuildIcon()
     f:RegisterForDrag("LeftButton")
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     f:SetClampedToScreen(true)
-
-    -- Distinct default spots so they can't land on another Xal's alert icon;
-    -- Refresh moves it to the right kind's spot.
-    f:SetPoint("CENTER", UIParent, "CENTER", DEFAULT_POS.join.x, DEFAULT_POS.join.y)
+    icons[kind] = f
+    ApplyPosition(kind)
 
     -- Glow sits behind the art, additive-blended so it reads as light.
     local glow = f:CreateTexture(nil, "BACKGROUND")
@@ -182,7 +190,8 @@ local function BuildIcon()
     glow:SetBlendMode("ADD")
     glow:SetSize(ICON_SIZE * 1.875, ICON_SIZE * 1.875)
     glow:SetPoint("CENTER")
-    glow:SetVertexColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
+    local c = spec.glow or Brand.HEADER_COLOR
+    glow:SetVertexColor(c[1], c[2], c[3])
     f.glow = glow
 
     local glowAnim = glow:CreateAnimationGroup()
@@ -197,7 +206,7 @@ local function BuildIcon()
     local tex = f:CreateTexture(nil, "ARTWORK")
     tex:SetAllPoints()
     tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    tex:SetTexture(ICON_PATH)
+    tex:SetTexture(spec.art)
     f.tex = tex
 
     -- How many are waiting, bottom-right, only when there's more than one.
@@ -213,15 +222,15 @@ local function BuildIcon()
         local ux, uy = UIParent:GetCenter()
         local db = Engine:GetDB()
         db.iconPos = db.iconPos or {}
-        db.iconPos[self.kind or "join"] = { x = cx - ux, y = cy - uy }
+        db.iconPos[self.kind] = { x = cx - ux, y = cy - uy }
     end)
 
     -- A real click: this is what lets the guild post through.
-    f:SetScript("OnClick", function(_, button)
+    f:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
-            Prompt:SkipCurrent()
+            Prompt:SkipCurrent(self.kind)
         else
-            Prompt:SendCurrent()
+            Prompt:SendCurrent(self.kind)
         end
     end)
 
@@ -234,41 +243,30 @@ local function BuildIcon()
         acc = acc + elapsed
         if acc >= 5 then
             acc = 0
-            if Prune() then Refresh() end
+            if Prune(kind) then Refresh(kind) end
         end
     end)
 
     f:Hide()
-    icon = f
+    Prompt:ApplyScale()
     return f
 end
 
-Refresh = function()
-    Prune()
+Refresh = function(kind)
+    Prune(kind)
+    local queue = queues[kind]
     if #queue == 0 then
-        if icon then
-            icon:Hide()
-            icon.glow:Hide()
-            icon.glowAnim:Stop()
-            GameTooltip:Hide()
+        local f = icons[kind]
+        if f then
+            f:Hide()
+            f.glow:Hide()
+            f.glowAnim:Stop()
+            if GameTooltip:GetOwner() == f then GameTooltip:Hide() end
         end
         return
     end
 
-    local f = BuildIcon()
-    -- Looks follow whatever is next in line.
-    if queue[1].kind == "grats" then
-        f.glow:SetVertexColor(GRATS_GLOW[1], GRATS_GLOW[2], GRATS_GLOW[3])
-        f.tex:SetTexture(GRATS_ICON_PATH)
-    else
-        f.glow:SetVertexColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
-        f.tex:SetTexture(queue[1].kind == "back" and BACK_ICON_PATH or ICON_PATH)
-    end
-    if f.kind ~= queue[1].kind then
-        f.kind = queue[1].kind
-        ApplyPosition(f.kind)
-    end
-    Prompt:ApplyScale()
+    local f = BuildIcon(kind)
     f.count:SetText(#queue > 1 and tostring(#queue) or "")
     f:Show()
     f.glow:Show()
@@ -278,47 +276,58 @@ end
 
 -- Queue a welcome. item = { key, kind = "join"|"back"|"grats", name, text }.
 function Prompt:Add(item)
+    local queue = queues[item.kind]
+    if not queue then return end
     for _, queued in ipairs(queue) do
         if queued.key == item.key then return end -- already waiting
     end
     item.queuedAt = GetTime()
     queue[#queue + 1] = item
-    Refresh()
+    Refresh(item.kind)
 
     local db = Engine:GetDB()
-    if not item.test and ((item.kind == "join" and db.soundNew) or (item.kind == "back" and db.soundBack)
-        or (item.kind == "grats" and db.soundGrats)) then
-        Prompt:PlayChoice(db[SOUND_CHOICE_KEY[item.kind]])
+    local spec = SPEC[item.kind]
+    if not item.test and db[spec.soundOn] then
+        Prompt:PlayChoice(db[spec.soundPick])
     end
 end
 
--- Runs from the icon's left-click or the bound key - a real input event,
+-- Runs from an icon's left-click or the bound key - a real input event,
 -- which is what lets the guild post through.
-function Prompt:SendCurrent()
-    Prune()
-    local item = table.remove(queue, 1)
+function Prompt:SendCurrent(kind)
+    Prune(kind)
+    local item = table.remove(queues[kind], 1)
     if not item then return end
     if not item.test then addonTable.Greeter:PostGuild(item.text) end
-    Refresh()
+    Refresh(kind)
 end
 
--- Shows the icon with a harmless test entry (it posts nothing) so the size
--- can be judged from the settings window.
+-- Shows one kind's icon with a harmless test entry (it posts nothing) so the
+-- size can be judged from the settings window.
 function Prompt:ShowTest(kind)
+    local queue = queues[kind]
     for i = #queue, 1, -1 do
         if queue[i].test then table.remove(queue, i) end
     end
     table.insert(queue, 1, { key = "test", kind = kind, name = "Test", test = true,
         text = "This is a test - nothing is posted.", queuedAt = GetTime() })
-    Refresh()
+    Refresh(kind)
 end
 
-function Prompt:SkipCurrent()
-    table.remove(queue, 1)
-    Refresh()
+function Prompt:SkipCurrent(kind)
+    table.remove(queues[kind], 1)
+    Refresh(kind)
 end
 
--- Global the Bindings.xml entry calls.
+-- Globals the Bindings.xml entries call - one key for each kind of alert.
 function XalsWelcomeWagon_SendNext()
-    Prompt:SendCurrent()
+    Prompt:SendCurrent("join")
+end
+
+function XalsWelcomeWagon_SendNextBack()
+    Prompt:SendCurrent("back")
+end
+
+function XalsWelcomeWagon_SendNextGrats()
+    Prompt:SendCurrent("grats")
 end
