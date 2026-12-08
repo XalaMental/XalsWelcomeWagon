@@ -21,19 +21,20 @@ local Brand = addonTable.BrandStyle
 -- ── Update this block every release to match CHANGELOG.md ──────
 -- (no "version" field here on purpose - see note above)
 W.WHATS_NEW = {
-    date = "October 23, 2026",
-    intro = "Automatically welcomes new guild members and greets guildmates when they come back online.",
+    date = "December 8, 2026",
+    intro = "Welcome Wagon now works in WoW: Forever too, and visual updates are in the works.",
     sections = {
         { heading = "New", items = {
-            "A small glowing alert icon when someone joins or logs in - hover it to see the welcome, left-click to post it in guild chat, right-click to skip it.",
-            "Resize each alert icon on its own, 50% to 200%, on the Alert Icon page, with a reset-to-center button for each.",
-            "Bind a key under Options > Key Bindings to send the next welcome.",
-            "Optional sounds, a different one for each alert (joins, logins, achievements) from 8 to pick from. Logins get their own welcome mat icon.",
-            "100 welcomes and 100 welcome-backs built in, plus your own - {name} is swapped for the member's name.",
-            "Optional congratulations for guildmates' achievements, with their own gold trophy icon - off by default, with a minimum points setting.",
-            "An optional whisper to new members, and a buffer so nobody gets greeted twice.",
-            "\"Invite to Guild\" on player right-click menus.",
-            "A minimap button, and /xww opens the settings window.",
+            "WoW: Forever support, right alongside Retail.",
+            "Joins, logins and achievements each have their own waiting line, so a trophy never waits behind a welcome.",
+            "A key for each icon under Options > Key Bindings - welcomes, welcome-backs and congratulations.",
+        } },
+        { heading = "Changed", items = {
+            "The achievement congratulation is just \"Grats\" and their name. You can still add your own lines.",
+            "Hovering the trophy icon no longer names the achievement.",
+        } },
+        { heading = "Fixed", items = {
+            "This window now grows to fit its text, and has a Got it button. It comes back at login until you click it.",
         } },
     },
 }
@@ -62,7 +63,6 @@ local function GetInstalledVersion()
 end
 
 local FW = 460
-local MAX_FH = 560 -- clamp so an unusually long release note can't run off-screen
 
 local function BuildFrame(installedVersion)
     local f = CreateFrame("Frame", "XalsWelcomeWagonWhatsNewFrame", UIParent)
@@ -150,8 +150,16 @@ local function BuildFrame(installedVersion)
         end
     end
 
-    local closeBtn = Brand.MakeCloseButton(f, function() f:Hide() end)
-    closeBtn:SetPoint("BOTTOM", f, "BOTTOM", 0, 18)
+    -- Blizzard's own button, so it can't be missed; Escape closes it too.
+    local closeBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    closeBtn:SetSize(100, 24)
+    closeBtn:SetText("Got it")
+    closeBtn:SetScript("OnClick", function()
+        if f.onRead then f.onRead() end
+        f:Hide()
+    end)
+    closeBtn:SetPoint("BOTTOM", f, "BOTTOM", 0, 16)
+    tinsert(UISpecialFrames, "XalsWelcomeWagonWhatsNewFrame")
 
     -- Relative anchors only resolve to real screen positions after the first
     -- draw - measure one frame after Show() and size the frame from the last
@@ -160,12 +168,15 @@ local function BuildFrame(installedVersion)
         local top = f:GetTop()
         local lastBottom = prev and prev:GetBottom()
         if top and lastBottom then
-            f:SetHeight(math.min(math.max((top - lastBottom) + 64, 180), MAX_FH))
+            f:SetHeight(math.max((top - lastBottom) + 64, 180))
         end
     end
     f:SetScript("OnShow", function()
         C_Timer.After(0, FitHeight)
     end)
+    -- A new frame is already shown, so Show() wouldn't fire OnShow and the
+    -- window would stay at its placeholder height.
+    f:Hide()
 
     return f
 end
@@ -182,12 +193,23 @@ function W:CheckAndShow()
     local db = _G["XalsWelcomeWagonDB"]
     if not db then return end
 
-    if db.lastSeenVersion ~= installed then
-        db.lastSeenVersion = installed
+    -- Every test copy reports "dev", so the notes' date tells them apart.
+    local seenKey = installed == "dev" and ("dev " .. (W.WHATS_NEW.date or "")) or installed
+
+    if db.lastSeenVersion ~= seenKey then
         -- pcall so a bad edit to WHATS_NEW (typo, missing field) can never
-        -- break the rest of the addon's login - worst case, the splash just
-        -- silently doesn't show that one time.
+        -- break the rest of the addon's login; the error still goes to the
+        -- game's error handler so a missing window is never a mystery.
         local ok, frame = pcall(BuildFrame, installed)
-        if ok and frame then frame:Show() end
+        if not ok then
+            geterrorhandler()(frame)
+        elseif frame then
+            -- Counts as read only when "Got it" is clicked; closed any other
+            -- way, it comes back next login.
+            frame.onRead = function() db.lastSeenVersion = seenKey end
+            -- Wait until the world has loaded: the game closes every
+            -- Escape-closable window on the way in, this one included.
+            C_Timer.After(2, function() frame:Show() end)
+        end
     end
 end
