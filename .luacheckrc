@@ -19,7 +19,11 @@ globals = {
     -- Bindings.xml calls.
     "BINDING_HEADER_XALSWELCOMEWAGON",
     "BINDING_NAME_XALSWELCOMEWAGON_SEND",
+    "BINDING_NAME_XALSWELCOMEWAGON_SEND_BACK",
+    "BINDING_NAME_XALSWELCOMEWAGON_SEND_GRATS",
     "XalsWelcomeWagon_SendNext",
+    "XalsWelcomeWagon_SendNextBack",
+    "XalsWelcomeWagon_SendNextGrats",
 }
 
 -- Read-only: real WoW client API/globals.
@@ -40,6 +44,8 @@ read_globals = {
     "C_Timer",
     "C_AddOns",
     "C_ChatInfo",
+    "C_EventUtils",
+    "geterrorhandler",
     "C_GuildInfo",
     "SendChatMessage",
     "GetCursorPosition",
